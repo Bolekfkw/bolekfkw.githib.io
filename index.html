@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Digitale Visitenkarte</title>
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:680px;margin:0 auto;padding:24px 18px 48px;background:#f5f6f8;color:#18202a}
+main{background:white;border-radius:18px;padding:22px;box-shadow:0 3px 18px #0000000c}
+h1{font-size:1.55rem;margin:0 0 8px}
+p{line-height:1.5;color:#4b5563}
+label{display:block;font-weight:600;margin:14px 0 6px}
+input,textarea{width:100%;font:inherit;padding:12px;border:1px solid #cbd2da;border-radius:9px;background:#fff}
+textarea{min-height:78px;resize:vertical}
+button{font:inherit;font-weight:650;border:0;border-radius:10px;padding:13px 16px;background:#172b4d;color:white;width:100%;margin-top:18px}
+button.secondary{background:#e8edf4;color:#172b4d}
+.small{font-size:.88rem;color:#687384}
+#contact{display:none}
+#preview{background:#f5f7fa;border-radius:12px;padding:16px;margin-top:18px;overflow-wrap:anywhere}
+#preview p{margin:6px 0}
+</style>
+</head>
+<body>
+<main>
+<section id="builder">
+<h1>Digitale Visitenkarte erstellen</h1>
+<p>Trage deine Kontaktdaten ein. Daraus wird ein persönlicher Link erstellt, den du auf einen NFC-Chip schreiben kannst.</p>
+<label for="name">Name</label><input id="name" autocomplete="name" value="Bolek">
+<label for="company">Firma</label><input id="company" autocomplete="organization">
+<label for="title">Position</label><input id="title" autocomplete="organization-title">
+<label for="phone">Telefon</label><input id="phone" type="tel" autocomplete="tel">
+<label for="email">E-Mail</label><input id="email" type="email" autocomplete="email">
+<label for="street">Straße und Hausnummer</label><input id="street" autocomplete="street-address">
+<label for="city">PLZ und Ort</label><input id="city" autocomplete="postal-code">
+<label for="country">Land</label><input id="country" autocomplete="country-name" value="Deutschland">
+<label for="website">Webseite</label><input id="website" type="url" placeholder="https://…">
+<label for="note">Zusätzliche Angaben</label><textarea id="note"></textarea>
+<button id="make">Persönlichen Link erstellen</button>
+<div id="result" hidden>
+<p><strong>Dein persönlicher Link:</strong></p>
+<input id="link" readonly>
+<button class="secondary" id="copy">Link kopieren</button>
+<p class="small">Schreibe diesen Link als URL auf deinen NFC-Chip. Die Kontaktdaten stecken im Link hinter dem Zeichen # und werden nicht an den Webseitenserver übertragen.</p>
+</div>
+</section>
+<section id="contact">
+<h1>Kontakt speichern</h1>
+<p>Tippe auf die Schaltfläche, um die Kontaktdaten in dein Adressbuch zu übernehmen.</p>
+<div id="preview"></div>
+<button id="download">Kontakt hinzufügen / herunterladen</button>
+<p class="small">Je nach iPhone oder Android-Gerät wird die Kontaktdatei geöffnet oder heruntergeladen. Anschließend kannst du den Kontakt speichern.</p>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+function enc(obj){const bytes=new TextEncoder().encode(JSON.stringify(obj));let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function dec(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const bin=atob(s);const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));return JSON.parse(new TextDecoder().decode(bytes));}
+function vcfEscape(s){return String(s||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');}
+function makeVcf(c){
+ let lines=['BEGIN:VCARD','VERSION:3.0','FN:'+vcfEscape(c.name||'Kontakt')];
+ if(c.company)lines.push('ORG:'+vcfEscape(c.company));
+ if(c.title)lines.push('TITLE:'+vcfEscape(c.title));
+ if(c.phone)lines.push('TEL;TYPE=CELL:'+vcfEscape(c.phone));
+ if(c.email)lines.push('EMAIL;TYPE=INTERNET:'+vcfEscape(c.email));
+ if(c.street||c.city||c.country)lines.push('ADR;TYPE=WORK:;;'+vcfEscape(c.street)+';'+vcfEscape(c.city)+';;;'+vcfEscape(c.country));
+ if(c.website)lines.push('URL:'+vcfEscape(c.website));
+ if(c.note)lines.push('NOTE:'+vcfEscape(c.note));
+ lines.push('END:VCARD');
+ return lines.join('\r\n')+'\r\n';
+}
+$('make').addEventListener('click',()=>{
+ const c={};['name','company','title','phone','email','street','city','country','website','note'].forEach(k=>c[k]=$(k).value.trim());
+ if(!c.name){alert('Bitte gib mindestens einen Namen ein.');return;}
+ const url=location.origin+location.pathname+'#c='+enc(c);
+ $('link').value=url;$('result').hidden=false;
+});
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('link').value);$('copy').textContent='Kopiert!';}catch(e){$('link').select();document.execCommand('copy');$('copy').textContent='Kopiert!';}});
+function showContact(c){
+ $('builder').style.display='none';$('contact').style.display='block';
+ const fields=[['Firma',c.company],['Position',c.title],['Telefon',c.phone],['E-Mail',c.email],['Adresse',[c.street,c.city,c.country].filter(Boolean).join(', ')],['Webseite',c.website],['Zusätzliche Angaben',c.note]];
+ $('preview').innerHTML='<p><strong>'+escapeHtml(c.name||'Kontakt')+'</strong></p>'+fields.filter(x=>x[1]).map(x=>'<p><strong>'+x[0]+':</strong> '+escapeHtml(x[1])+'</p>').join('');
+ $('download').addEventListener('click',()=>{
+  const blob=new Blob([makeVcf(c)],{type:'text/vcard;charset=utf-8'});
+  const a=document.createElement('a');const u=URL.createObjectURL(blob);a.href=u;a.download='kontakt.vcf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500);
+ });
+}
+function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+const match=location.hash.match(/(?:^#|&)c=([^&]+)/);
+if(match){try{showContact(dec(match[1]));}catch(e){$('builder').insertAdjacentHTML('beforeend','<p>Der Link enthält ungültige Kontaktdaten.</p>');}}
+</script>
+</body>
+</html>
